@@ -17,6 +17,7 @@
 - Capacitor iOS 工程配置
 - 模型 API Key 仅保留在服务端
 - 请求限流、来源校验、访问口令与请求大小限制
+- 服务端每日/每月请求硬限额与Token用量记录
 
 ## 界面预览
 
@@ -125,6 +126,19 @@ http://localhost:8787,http://127.0.0.1:8787,capacitor://localhost
 ```
 
 生产域名会自动作为同源请求被允许。不要把 `.env` 提交到 Git。
+
+### 模型调用额度
+
+`.env` 默认限制为每天 20 次、每月 300 次：
+
+```dotenv
+DAILY_REQUEST_LIMIT=20
+MONTHLY_REQUEST_LIMIT=300
+QUOTA_TIME_ZONE=Asia/Shanghai
+QUOTA_STORAGE_PATH=./data/usage.json
+```
+
+只有通过参数校验并准备调用模型的请求才计入次数。计数按上海时区自动跨日、跨月重置，并持久化到 `data/usage.json`。额度用完后服务端返回 `429`，不会继续调用模型。
 
 也可以使用内置 Dockerfile：
 

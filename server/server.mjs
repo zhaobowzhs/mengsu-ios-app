@@ -1,7 +1,15 @@
 import { createServer } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, normalize, resolve } from "node:path";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SERVER_DIR = fileURLToPath(new URL(".", import.meta.url));
@@ -205,6 +213,106 @@ function createRateLimiter(limit) {
   };
 }
 
+function quotaDateKey(timestamp, timeZone = "Asia/Shanghai") {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date(timestamp));
+}
+
+function createRequestQuota({
+  storagePath,
+  dailyLimit,
+  monthlyLimit,
+  timeZone = "Asia/Shanghai"
+}) {
+  const emptyUsage = () => ({
+    date: quotaDateKey(Date.now(), timeZone),
+    month: quotaDateKey(Date.now(), timeZone).slice(0, 7),
+    dailyRequests: 0,
+    monthlyRequests: 0,
+    dailyTokens: 0,
+    monthlyTokens: 0
+  });
+
+  let usage = emptyUsage();
+  if (storagePath && existsSync(storagePath)) {
+    try {
+      const saved = JSON.parse(readFileSync(storagePath, "utf8"));
+      if (saved && typeof saved === "object") usage = { ...usage, ...saved };
+    } catch {
+      usage = emptyUsage();
+    }
+  }
+
+  const normalizeWindow = () => {
+    const today = quotaDateKey(Date.now(), timeZone);
+    const month = today.slice(0, 7);
+    if (usage.date !== today) {
+      usage.date = today;
+      usage.dailyRequests = 0;
+      usage.dailyTokens = 0;
+    }
+    if (usage.month !== month) {
+      usage.month = month;
+      usage.monthlyRequests = 0;
+      usage.monthlyTokens = 0;
+    }
+  };
+
+  const persist = () => {
+    if (!storagePath) return;
+    mkdirSync(dirname(storagePath), { recursive: true });
+    const temporaryPath = `${storagePath}.tmp`;
+    writeFileSync(temporaryPath, JSON.stringify(usage, null, 2), "utf8");
+    renameSync(temporaryPath, storagePath);
+  };
+
+  return {
+    reserve() {
+      normalizeWindow();
+      if (dailyLimit > 0 && usage.dailyRequests >= dailyLimit) {
+        return {
+          allowed: false,
+          message: `今日模型额度已用完（${dailyLimit} 次），请明天再试`
+        };
+      }
+      if (monthlyLimit > 0 && usage.monthlyRequests >= monthlyLimit) {
+        return {
+          allowed: false,
+          message: `本月模型额度已用完（${monthlyLimit} 次），请调整额度或等待下月`
+        };
+      }
+      usage.dailyRequests += 1;
+      usage.monthlyRequests += 1;
+      persist();
+      return { allowed: true };
+    },
+    recordTokens(tokenUsage) {
+      const total = Number(tokenUsage?.total_tokens || 0);
+      if (!Number.isFinite(total) || total <= 0) return;
+      usage.dailyTokens += total;
+      usage.monthlyTokens += total;
+      persist();
+    },
+    snapshot() {
+      normalizeWindow();
+      return {
+        date: usage.date,
+        month: usage.month,
+        dailyRequests: usage.dailyRequests,
+        dailyLimit,
+        monthlyRequests: usage.monthlyRequests,
+        monthlyLimit,
+        dailyTokens: usage.dailyTokens,
+        monthlyTokens: usage.monthlyTokens
+      };
+    }
+  };
+}
+
 function modelEndpoint(baseUrl) {
   const base = String(baseUrl || "").trim().replace(/\/+$/, "");
   if (!base) return "";
@@ -370,6 +478,12 @@ export function createAppServer(options = {}) {
 
   const rateLimit = Number(env.REQUESTS_PER_10_MINUTES || 20);
   const limiter = createRateLimiter(rateLimit);
+  const requestQuota = createRequestQuota({
+    storagePath: options.usagePath || null,
+    dailyLimit: Number(env.DAILY_REQUEST_LIMIT ?? 20),
+    monthlyLimit: Number(env.MONTHLY_REQUEST_LIMIT ?? 300),
+    timeZone: env.QUOTA_TIME_ZONE || "Asia/Shanghai"
+  });
   const modelConfig = {
     baseUrl: String(env.MODEL_BASE_URL || "").trim(),
     apiKey: String(env.MODEL_API_KEY || "").trim(),
@@ -493,6 +607,7 @@ export function createAppServer(options = {}) {
         ready: isReady(),
         model: isReady() ? modelConfig.name : null,
         promptLoaded: Boolean(systemPrompt.trim()),
+        usage: requestQuota.snapshot(),
         version: "1.0.0"
       });
       return;
@@ -563,6 +678,15 @@ export function createAppServer(options = {}) {
         return;
       }
 
+      const quota = requestQuota.reserve();
+      if (!quota.allowed) {
+        sendJson(response, 429, {
+          error: quota.message,
+          usage: requestQuota.snapshot()
+        });
+        return;
+      }
+
       const requestId = randomUUID();
       try {
         const result = await callModel({
@@ -574,6 +698,7 @@ export function createAppServer(options = {}) {
           colorMode,
           instruction
         });
+        requestQuota.recordTokens(result.usage);
         sendJson(
           response,
           200,
@@ -616,7 +741,10 @@ if (isMain) {
   const env = process.env;
   const port = Number(env.PORT || 8787);
   const host = env.HOST || "0.0.0.0";
-  const server = createAppServer({ env });
+  const server = createAppServer({
+    env,
+    usagePath: env.QUOTA_STORAGE_PATH || join(PROJECT_DIR, "data", "usage.json")
+  });
   server.listen(port, host, () => {
     const ready = Boolean(
       env.MODEL_BASE_URL && env.MODEL_API_KEY && env.MODEL_NAME

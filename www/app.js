@@ -302,7 +302,12 @@ async function testConnection() {
       throw new Error(data.error || `连接失败（HTTP ${response.status}）`);
     }
     if (data.ready) {
-      setConnectionStatus("good", `连接正常 · ${data.model || "模型已就绪"}`);
+      const usage = data.usage;
+      const quotaText =
+        usage && Number(usage.dailyLimit) > 0
+          ? ` · 今日 ${usage.dailyRequests}/${usage.dailyLimit} 次`
+          : "";
+      setConnectionStatus("good", `连接正常 · ${data.model || "模型已就绪"}${quotaText}`);
     } else {
       setConnectionStatus("bad", "代理在线，但服务端尚未配置模型");
     }

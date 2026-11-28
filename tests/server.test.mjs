@@ -291,3 +291,44 @@ test("passes storyboard timing and color controls to the model", async () => {
     await close(mockModel.server);
   }
 });
+
+test("enforces the daily request quota before exceeding the key budget", async () => {
+  const mockModel = await createMockModel();
+  const env = {
+    MODEL_BASE_URL: mockModel.url,
+    MODEL_API_KEY: "test-key",
+    MODEL_NAME: "test-model",
+    DAILY_REQUEST_LIMIT: "1",
+    MONTHLY_REQUEST_LIMIT: "2",
+    REQUESTS_PER_10_MINUTES: "20"
+  };
+  const server = createAppServer({ env, systemPrompt: "test prompt" });
+  const base = await listen(server);
+  const request = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: "analysis",
+      dream: "我梦见一扇打开的门。"
+    })
+  };
+
+  try {
+    const first = await fetch(`${base}/api/generate`, request);
+    assert.equal(first.status, 200);
+
+    const second = await fetch(`${base}/api/generate`, request);
+    assert.equal(second.status, 429);
+    const secondBody = await second.json();
+    assert.match(secondBody.error, /今日模型额度已用完/);
+
+    const health = await fetch(`${base}/api/health`);
+    const healthBody = await health.json();
+    assert.equal(healthBody.usage.dailyRequests, 1);
+    assert.equal(healthBody.usage.dailyLimit, 1);
+    assert.equal(mockModel.requests.length, 1);
+  } finally {
+    await close(server);
+    await close(mockModel.server);
+  }
+});

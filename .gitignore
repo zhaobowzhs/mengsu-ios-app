@@ -10,3 +10,5 @@ ios/App/DerivedData/
 .DS_Store
 Thumbs.db
 iphone-*-test-qr.png
+data/usage.json
+data/usage.json.tmp
