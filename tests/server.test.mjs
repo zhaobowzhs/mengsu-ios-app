@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createAppServer } from "../server/server.mjs";
 
 async function listen(server) {
@@ -102,6 +105,65 @@ test("enforces the optional app access token", async () => {
       headers: { Authorization: "Bearer app-secret" }
     });
     assert.equal(authorized.status, 200);
+  } finally {
+    await close(server);
+  }
+});
+
+test("local setup saves model credentials without exposing them", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "mengsu-setup-"));
+  const envPath = join(directory, ".env");
+  writeFileSync(envPath, "APP_ACCESS_TOKEN=app-secret\n", "utf8");
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+
+  const server = createAppServer({
+    env: {
+      APP_ACCESS_TOKEN: "app-secret",
+      MODEL_BASE_URL: "",
+      MODEL_API_KEY: "",
+      MODEL_NAME: ""
+    },
+    envPath,
+    systemPrompt: "test prompt"
+  });
+  const base = await listen(server);
+
+  try {
+    const setupResponse = await fetch(`${base}/api/setup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+        apiKey: "test-secret-key",
+        modelName: "ep-test-endpoint"
+      })
+    });
+    assert.equal(setupResponse.status, 200);
+    const setupResult = await setupResponse.json();
+    assert.equal(setupResult.configured, true);
+    assert.equal(JSON.stringify(setupResult).includes("test-secret-key"), false);
+
+    const statusResponse = await fetch(`${base}/api/setup/status`);
+    const status = await statusResponse.json();
+    assert.equal(status.apiKeyConfigured, true);
+    assert.equal(status.model, "ep-test-endpoint");
+    assert.equal(JSON.stringify(status).includes("test-secret-key"), false);
+
+    const healthResponse = await fetch(`${base}/api/health`, {
+      headers: { Authorization: "Bearer app-secret" }
+    });
+    const health = await healthResponse.json();
+    assert.equal(health.ready, true);
+    assert.equal(health.model, "ep-test-endpoint");
+
+    const envContent = readFileSync(envPath, "utf8");
+    assert.match(envContent, /MODEL_API_KEY=test-secret-key/);
+    assert.match(envContent, /MODEL_NAME=ep-test-endpoint/);
+
+    const tunnelAttempt = await fetch(`${base}/api/setup/status`, {
+      headers: { "cf-connecting-ip": "203.0.113.10" }
+    });
+    assert.equal(tunnelAttempt.status, 403);
   } finally {
     await close(server);
   }

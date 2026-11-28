@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="color-scheme" content="light" />
+    <title>梦溯 · 模型配置</title>
+    <style>
+      :root {
+        --paper: #f2ede3;
+        --card: #fbf8f1;
+        --ink: #243633;
+        --muted: #728078;
+        --line: rgba(48, 66, 60, 0.17);
+        --jade: #314d47;
+        --gold: #a17b48;
+        --seal: #994f45;
+        --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+        --sans: "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        padding: 32px 18px;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 85% 5%, rgba(165, 129, 78, 0.17), transparent 26rem),
+          radial-gradient(circle at 5% 90%, rgba(70, 105, 91, 0.12), transparent 28rem),
+          var(--paper);
+        font-family: var(--sans);
+      }
+
+      .shell {
+        width: min(100%, 620px);
+        margin: 0 auto;
+      }
+
+      .brand {
+        display: flex;
+        margin: 0 4px 25px;
+        align-items: center;
+        gap: 13px;
+      }
+
+      .mark {
+        display: grid;
+        width: 48px;
+        height: 48px;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        font-family: var(--serif);
+        font-size: 21px;
+      }
+
+      .brand-copy strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+      }
+
+      .brand-copy span {
+        color: var(--muted);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+      }
+
+      .card {
+        padding: 30px 26px;
+        border: 1px solid var(--line);
+        border-radius: 3px 30px 3px 3px;
+        background: rgba(251, 248, 241, 0.92);
+        box-shadow: 0 25px 70px rgba(55, 47, 34, 0.12);
+      }
+
+      .eyebrow {
+        margin: 0 0 10px;
+        color: var(--gold);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.23em;
+      }
+
+      h1 {
+        margin: 0;
+        font-family: var(--serif);
+        font-size: clamp(29px, 8vw, 39px);
+        font-weight: 500;
+        letter-spacing: 0.08em;
+      }
+
+      .intro {
+        margin: 13px 0 0;
+        color: var(--muted);
+        font-family: var(--serif);
+        font-size: 13px;
+        line-height: 1.85;
+      }
+
+      .notice {
+        display: flex;
+        margin: 22px 0 25px;
+        padding: 13px 14px;
+        gap: 9px;
+        border: 1px solid rgba(161, 123, 72, 0.2);
+        border-radius: 10px;
+        background: rgba(161, 123, 72, 0.055);
+        color: #6d654d;
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .notice strong {
+        white-space: nowrap;
+      }
+
+      .status {
+        display: flex;
+        margin-bottom: 22px;
+        align-items: center;
+        gap: 9px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #a9a79f;
+      }
+
+      .status-dot.good {
+        background: #527a64;
+        box-shadow: 0 0 0 4px rgba(82, 122, 100, 0.1);
+      }
+
+      .status-dot.bad {
+        background: var(--seal);
+        box-shadow: 0 0 0 4px rgba(153, 79, 69, 0.08);
+      }
+
+      label {
+        display: block;
+        margin: 18px 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      label small {
+        margin-left: 5px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      .field {
+        display: flex;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.58);
+      }
+
+      input {
+        width: 100%;
+        min-height: 50px;
+        padding: 0 14px;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+      }
+
+      input:focus {
+        box-shadow: inset 0 0 0 1px rgba(49, 77, 71, 0.45);
+      }
+
+      .reveal {
+        flex: 0 0 auto;
+        padding: 0 14px;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .help {
+        margin: 7px 1px 0;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.6;
+      }
+
+      .submit {
+        width: 100%;
+        min-height: 52px;
+        margin-top: 25px;
+        border: 0;
+        border-radius: 3px;
+        background: var(--jade);
+        color: #faf7ef;
+        font-family: var(--serif);
+        font-size: 16px;
+        letter-spacing: 0.18em;
+        cursor: pointer;
+      }
+
+      .submit:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+
+      .message {
+        display: none;
+        margin-top: 15px;
+        padding: 12px 13px;
+        border-radius: 9px;
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .message.show {
+        display: block;
+      }
+
+      .message.error {
+        background: rgba(153, 79, 69, 0.08);
+        color: #7f423b;
+      }
+
+      .message.success {
+        background: rgba(49, 77, 71, 0.08);
+        color: #315449;
+      }
+
+      .back {
+        display: none;
+        margin-top: 13px;
+        color: var(--seal);
+        font-size: 12px;
+        text-align: center;
+        text-decoration: none;
+      }
+
+      .back.show {
+        display: block;
+      }
+
+      .local-only {
+        margin: 18px 0 0;
+        color: var(--muted);
+        font-size: 9px;
+        line-height: 1.65;
+        text-align: center;
+      }
+
+      @media (max-width: 480px) {
+        body {
+          padding: 20px 13px;
+        }
+
+        .card {
+          padding: 24px 19px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <span class="mark" aria-hidden="true">梦</span>
+        <span class="brand-copy">
+          <strong>梦溯</strong>
+          <span>MODEL CONNECTION</span>
+        </span>
+      </header>
+
+      <section class="card">
+        <p class="eyebrow">LOCAL SETUP</p>
+        <h1>连接模型</h1>
+        <p class="intro">
+          在这里填入火山方舟凭据。保存后模型立即生效，密钥只写入本机 `.env`，不会显示在页面或发送到手机。
+        </p>
+
+        <div class="notice">
+          <strong>找不到密钥？</strong>
+          <span>回到 API Key 管理列表，在刚创建记录的行尾点击复制。若创建弹窗已经关闭，可删除旧记录后重新创建。</span>
+        </div>
+
+        <div class="status">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">正在读取当前配置…</span>
+        </div>
+
+        <form id="setupForm">
+          <label for="baseUrl">模型接口地址</label>
+          <div class="field">
+            <input
+              id="baseUrl"
+              name="baseUrl"
+              type="url"
+              value="https://ark.cn-beijing.volces.com/api/v3"
+              autocomplete="url"
+              spellcheck="false"
+              required
+            />
+          </div>
+          <p class="help">火山方舟默认使用以上 OpenAI 兼容地址。</p>
+
+          <label for="apiKey">API Key</label>
+          <div class="field">
+            <input
+              id="apiKey"
+              name="apiKey"
+              type="password"
+              placeholder="粘贴火山方舟 API Key"
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+            <button class="reveal" id="revealButton" type="button">显示</button>
+          </div>
+          <p class="help">只保存在这台电脑的项目 `.env` 中。</p>
+
+          <label for="modelName">模型或接入点 ID <small>必填</small></label>
+          <div class="field">
+            <input
+              id="modelName"
+              name="modelName"
+              type="text"
+              placeholder="例如 ep-2026xxxx-xxxxx"
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+          </div>
+          <p class="help">优先填写火山方舟推理接入点 ID；如果控制台明确使用模型 ID，也可以直接填写。</p>
+
+          <button class="submit" id="submitButton" type="submit">保存并启用</button>
+          <div class="message" id="message" role="status" aria-live="polite"></div>
+          <a class="back" id="backLink" href="/">返回梦溯</a>
+        </form>
+      </section>
+
+      <p class="local-only">本配置页只允许从 127.0.0.1 或 localhost 访问；公网隧道无法调用保存接口。</p>
+    </main>
+
+    <script src="./setup.js" type="module"></script>
+  </body>
+</html>

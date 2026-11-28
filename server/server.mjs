@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -139,6 +139,36 @@ function getClientKey(request) {
   return request.socket.remoteAddress || "unknown";
 }
 
+function isDirectLocalRequest(request) {
+  if (request.headers["cf-connecting-ip"]) return false;
+  const host = String(request.headers.host || "").split(":")[0].toLowerCase();
+  const remoteAddress = request.socket.remoteAddress || "";
+  const hostAllowed = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+  const remoteAllowed =
+    remoteAddress === "127.0.0.1" ||
+    remoteAddress === "::1" ||
+    remoteAddress === "::ffff:127.0.0.1";
+  return hostAllowed && remoteAllowed;
+}
+
+function setEnvValue(content, key, value) {
+  const line = `${key}=${String(value).replace(/[\r\n]/g, "")}`;
+  const matcher = new RegExp(`^${key}=.*$`, "m");
+  if (matcher.test(content)) return content.replace(matcher, line);
+  return `${content.trimEnd()}${content.trim() ? "\n" : ""}${line}\n`;
+}
+
+function persistModelConfiguration(envPath, modelConfig) {
+  let content = "";
+  if (existsSync(envPath)) {
+    content = readFileSync(envPath, "utf8");
+  }
+  content = setEnvValue(content, "MODEL_BASE_URL", modelConfig.baseUrl);
+  content = setEnvValue(content, "MODEL_API_KEY", modelConfig.apiKey);
+  content = setEnvValue(content, "MODEL_NAME", modelConfig.name);
+  writeFileSync(envPath, content, "utf8");
+}
+
 function createRateLimiter(limit) {
   const buckets = new Map();
   return {
@@ -182,10 +212,10 @@ function extractMessageContent(messageContent) {
   return "";
 }
 
-async function callModel({ env, systemPrompt, mode, dream }) {
-  const endpoint = modelEndpoint(env.MODEL_BASE_URL);
-  const timeoutMs = Number(env.MODEL_TIMEOUT_MS || 120000);
-  const maxTokens = Number(env.MODEL_MAX_TOKENS || 7000);
+async function callModel({ modelConfig, systemPrompt, mode, dream }) {
+  const endpoint = modelEndpoint(modelConfig.baseUrl);
+  const timeoutMs = Number(modelConfig.timeoutMs || 120000);
+  const maxTokens = Number(modelConfig.maxTokens || 7000);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -193,12 +223,12 @@ async function callModel({ env, systemPrompt, mode, dream }) {
     const upstreamResponse = await fetch(endpoint, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.MODEL_API_KEY}`,
+        Authorization: `Bearer ${modelConfig.apiKey}`,
         "Content-Type": "application/json",
         Accept: "application/json"
       },
       body: JSON.stringify({
-        model: env.MODEL_NAME,
+        model: modelConfig.name,
         messages: [
           { role: "system", content: systemPrompt },
           {
@@ -239,7 +269,7 @@ async function callModel({ env, systemPrompt, mode, dream }) {
 
     return {
       content,
-      model: data.model || env.MODEL_NAME,
+      model: data.model || modelConfig.name,
       usage: data.usage || null
     };
   } catch (error) {
@@ -301,6 +331,7 @@ function serveStatic(request, response, staticRoot, pathname) {
 export function createAppServer(options = {}) {
   const env = options.env || process.env;
   const staticRoot = options.staticRoot || DEFAULT_STATIC_ROOT;
+  const envPath = options.envPath || join(PROJECT_DIR, ".env");
   const promptPath = options.promptPath || env.SYSTEM_PROMPT_PATH || DEFAULT_PROMPT_PATH;
   let systemPrompt = options.systemPrompt || "";
   if (!systemPrompt && existsSync(promptPath)) {
@@ -309,12 +340,20 @@ export function createAppServer(options = {}) {
 
   const rateLimit = Number(env.REQUESTS_PER_10_MINUTES || 20);
   const limiter = createRateLimiter(rateLimit);
-  const ready = Boolean(
-    env.MODEL_BASE_URL &&
-      env.MODEL_API_KEY &&
-      env.MODEL_NAME &&
-      systemPrompt.trim()
-  );
+  const modelConfig = {
+    baseUrl: String(env.MODEL_BASE_URL || "").trim(),
+    apiKey: String(env.MODEL_API_KEY || "").trim(),
+    name: String(env.MODEL_NAME || "").trim(),
+    timeoutMs: Number(env.MODEL_TIMEOUT_MS || 120000),
+    maxTokens: Number(env.MODEL_MAX_TOKENS || 7000)
+  };
+  const isReady = () =>
+    Boolean(
+      modelConfig.baseUrl &&
+        modelConfig.apiKey &&
+        modelConfig.name &&
+        systemPrompt.trim()
+    );
 
   return createServer(async (request, response) => {
     if (!applyCors(request, response, env)) return;
@@ -327,12 +366,102 @@ export function createAppServer(options = {}) {
     const requestUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
 
+    if (pathname === "/setup" && request.method === "GET") {
+      if (!isDirectLocalRequest(request)) {
+        sendJson(response, 403, { error: "配置页仅允许从本机访问" });
+        return;
+      }
+      serveStatic(request, response, staticRoot, "/setup.html");
+      return;
+    }
+
+    if (pathname === "/api/setup/status" && request.method === "GET") {
+      if (!isDirectLocalRequest(request)) {
+        sendJson(response, 403, { error: "配置接口仅允许从本机访问" });
+        return;
+      }
+      sendJson(response, 200, {
+        configured: isReady(),
+        apiKeyConfigured: Boolean(modelConfig.apiKey),
+        baseUrl: modelConfig.baseUrl,
+        model: modelConfig.name || null
+      });
+      return;
+    }
+
+    if (pathname === "/api/setup" && request.method === "POST") {
+      if (!isDirectLocalRequest(request)) {
+        sendJson(response, 403, { error: "配置接口仅允许从本机访问" });
+        return;
+      }
+
+      let body;
+      try {
+        body = await readJsonBody(request, 256 * 1024);
+      } catch (error) {
+        sendJson(response, error.message === "BODY_TOO_LARGE" ? 413 : 400, {
+          error: "配置内容格式不正确"
+        });
+        return;
+      }
+
+      const baseUrl = String(body?.baseUrl || "").trim().replace(/\/+$/, "");
+      const apiKey = String(body?.apiKey || "").trim();
+      const name = String(body?.modelName || "").trim();
+      let parsedBaseUrl;
+      try {
+        parsedBaseUrl = new URL(baseUrl);
+      } catch {
+        parsedBaseUrl = null;
+      }
+      if (
+        !parsedBaseUrl ||
+        !["http:", "https:"].includes(parsedBaseUrl.protocol) ||
+        apiKey.length < 8 ||
+        apiKey.length > 4096 ||
+        !name ||
+        name.length > 256 ||
+        /[\r\n]/.test(apiKey) ||
+        /[\r\n]/.test(name)
+      ) {
+        sendJson(response, 400, {
+          error: "请检查模型代理地址、API Key 和模型/接入点 ID"
+        });
+        return;
+      }
+
+      const nextConfig = {
+        ...modelConfig,
+        baseUrl,
+        apiKey,
+        name
+      };
+      try {
+        persistModelConfiguration(envPath, nextConfig);
+      } catch {
+        sendJson(response, 500, {
+          error: "无法保存 .env，请检查项目目录写入权限"
+        });
+        return;
+      }
+      modelConfig.baseUrl = nextConfig.baseUrl;
+      modelConfig.apiKey = nextConfig.apiKey;
+      modelConfig.name = nextConfig.name;
+
+      sendJson(response, 200, {
+        ok: true,
+        configured: isReady(),
+        model: modelConfig.name
+      });
+      return;
+    }
+
     if (pathname === "/api/health" && request.method === "GET") {
       if (!requireAccessToken(request, response, env)) return;
       sendJson(response, 200, {
         ok: true,
-        ready,
-        model: ready ? env.MODEL_NAME : null,
+        ready: isReady(),
+        model: isReady() ? modelConfig.name : null,
         promptLoaded: Boolean(systemPrompt.trim()),
         version: "1.0.0"
       });
@@ -353,7 +482,7 @@ export function createAppServer(options = {}) {
         return;
       }
 
-      if (!ready) {
+      if (!isReady()) {
         sendJson(response, 503, {
           error: "模型代理尚未配置，请检查服务端 MODEL_BASE_URL、MODEL_API_KEY、MODEL_NAME 和提示词文件"
         });
@@ -390,7 +519,7 @@ export function createAppServer(options = {}) {
 
       const requestId = randomUUID();
       try {
-        const result = await callModel({ env, systemPrompt, mode, dream });
+        const result = await callModel({ modelConfig, systemPrompt, mode, dream });
         sendJson(
           response,
           200,
