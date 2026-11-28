@@ -1,4 +1,4 @@
-const CACHE_NAME = "mengsu-shell-v2";
+const CACHE_NAME = "mengsu-shell-v3";
 const APP_SHELL = [
   "./",
   "./index.html",

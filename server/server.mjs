@@ -33,6 +33,19 @@ const MODE_INSTRUCTIONS = {
   all: "本轮启用「全部模式」。先输出完整梦境象征解析，使用分割线隔离，再输出完整影视分镜创作。"
 };
 
+const DURATION_INSTRUCTIONS = {
+  auto: "根据梦境信息量自动选择紧凑时长，优先控制在30秒内。",
+  "15": "影视总时长控制在15秒。",
+  "30": "影视总时长控制在30秒。",
+  "60": "影视总时长控制在60秒。"
+};
+
+const COLOR_INSTRUCTIONS = {
+  realistic:
+    "写实电影色彩还原：低饱和、真实环境固有色、自然肤色、细腻胶片颗粒，依靠光影和薄雾营造氛围。",
+  dark: "氛围感暗调模式：冷灰幽暗、低照度、薄雾、柔焦，贴合梦境压抑或诡谲的气氛。"
+};
+
 function sendJson(response, statusCode, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   response.writeHead(statusCode, {
@@ -212,12 +225,29 @@ function extractMessageContent(messageContent) {
   return "";
 }
 
-async function callModel({ modelConfig, systemPrompt, mode, dream }) {
+async function callModel({
+  modelConfig,
+  systemPrompt,
+  mode,
+  dream,
+  duration,
+  colorMode,
+  instruction
+}) {
   const endpoint = modelEndpoint(modelConfig.baseUrl);
   const timeoutMs = Number(modelConfig.timeoutMs || 120000);
   const maxTokens = Number(modelConfig.maxTokens || 7000);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const productionParameters =
+    mode === "analysis"
+      ? "本轮没有影视制作参数。"
+      : `影视制作参数：
+- 总时长：${DURATION_INSTRUCTIONS[duration]}
+- 色彩模式：${COLOR_INSTRUCTIONS[colorMode]}`;
+  const refinement = instruction
+    ? `\n\n用户对本次结果的额外要求：\n${instruction}`
+    : "";
 
   try {
     const upstreamResponse = await fetch(endpoint, {
@@ -233,7 +263,7 @@ async function callModel({ modelConfig, systemPrompt, mode, dream }) {
           { role: "system", content: systemPrompt },
           {
             role: "user",
-            content: `${MODE_INSTRUCTIONS[mode]}\n\n以下是用户提供的梦境文字原文。请严格以原文为梦境事实来源：\n\n<dream>\n${dream}\n</dream>`
+            content: `${MODE_INSTRUCTIONS[mode]}\n\n${productionParameters}${refinement}\n\n以下是用户提供的梦境文字原文。请严格以原文为梦境事实来源：\n\n<dream>\n${dream}\n</dream>`
           }
         ],
         temperature: 0.7,
@@ -504,8 +534,24 @@ export function createAppServer(options = {}) {
 
       const mode = body?.mode;
       const dream = typeof body?.dream === "string" ? body.dream.trim() : "";
+      const duration = String(body?.duration || "auto");
+      const colorMode = String(body?.colorMode || "realistic");
+      const instruction =
+        typeof body?.instruction === "string" ? body.instruction.trim() : "";
       if (!Object.hasOwn(MODE_INSTRUCTIONS, mode)) {
         sendJson(response, 400, { error: "请选择解析、影视或全部模式" });
+        return;
+      }
+      if (!Object.hasOwn(DURATION_INSTRUCTIONS, duration)) {
+        sendJson(response, 400, { error: "成片时长参数无效" });
+        return;
+      }
+      if (!Object.hasOwn(COLOR_INSTRUCTIONS, colorMode)) {
+        sendJson(response, 400, { error: "色彩模式参数无效" });
+        return;
+      }
+      if (instruction.length > 500) {
+        sendJson(response, 400, { error: "额外修改要求不能超过500个字符" });
         return;
       }
       if (dream.length < 4) {
@@ -519,7 +565,15 @@ export function createAppServer(options = {}) {
 
       const requestId = randomUUID();
       try {
-        const result = await callModel({ modelConfig, systemPrompt, mode, dream });
+        const result = await callModel({
+          modelConfig,
+          systemPrompt,
+          mode,
+          dream,
+          duration,
+          colorMode,
+          instruction
+        });
         sendJson(
           response,
           200,

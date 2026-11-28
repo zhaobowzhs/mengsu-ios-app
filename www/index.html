@@ -54,7 +54,7 @@
             <p class="eyebrow">DREAM ATLAS</p>
             <h1 id="heroTitle">借一帧微光<br />看见梦的回声</h1>
             <p class="hero-copy">
-              将梦境文字交予梦溯，或在象征与影像之间，选择你此刻想抵达的岸。
+              读懂梦中的情绪与象征，或把梦境原文完整还原为电影分镜。
             </p>
           </section>
 
@@ -79,19 +79,19 @@
               <button class="mode-card" type="button" data-mode="analysis" role="radio" aria-checked="false">
                 <span class="mode-glyph" aria-hidden="true">观</span>
                 <span class="mode-name">解析</span>
-                <span class="mode-desc">象征与内心回声</span>
+                <span class="mode-desc">原型、情绪、关系与自我探索</span>
                 <span class="mode-check" aria-hidden="true"></span>
               </button>
               <button class="mode-card" type="button" data-mode="storyboard" role="radio" aria-checked="false">
                 <span class="mode-glyph" aria-hidden="true">影</span>
                 <span class="mode-name">影视</span>
-                <span class="mode-desc">16:9 分镜与 JSON</span>
+                <span class="mode-desc">分段、镜头、字幕与视频提示词</span>
                 <span class="mode-check" aria-hidden="true"></span>
               </button>
               <button class="mode-card is-selected" type="button" data-mode="all" role="radio" aria-checked="true">
                 <span class="mode-glyph" aria-hidden="true">合</span>
                 <span class="mode-name">全部</span>
-                <span class="mode-desc">解析之后，再看影像</span>
+                <span class="mode-desc">同时生成象征解析与影视方案</span>
                 <span class="mode-check" aria-hidden="true"></span>
               </button>
             </div>
@@ -112,20 +112,46 @@
                 id="dreamInput"
                 maxlength="8000"
                 rows="7"
-                placeholder="从你记得最深的一幕开始。人物、光线、声音、突如其来的转变，都可以如实写下。"
+                placeholder="写下你记得的画面、当时的情绪、最反常的细节，以及醒来后的第一反应。"
                 autocomplete="off"
                 autocapitalize="sentences"
                 spellcheck="false"
               ></textarea>
               <div class="writing-meta">
-                <span>原文会被完整保留</span>
+                <span>原始梦境不会被擅自改写</span>
                 <span id="characterCount">0 / 8000</span>
+              </div>
+            </div>
+
+            <div class="prompt-chips" aria-label="梦境记录提示">
+              <button type="button" data-insert="我当时最强烈的情绪是：">补充情绪</button>
+              <button type="button" data-insert="梦中人物与我的关系是：">补充关系</button>
+              <button type="button" data-insert="我记得的声音和颜色有：">补充声色</button>
+              <button type="button" data-insert="这个意象在近期曾反复出现：">这是重复梦</button>
+            </div>
+
+            <div class="storyboard-controls" id="storyboardControls">
+              <div class="control-row">
+                <span class="control-label">成片长度</span>
+                <div class="segmented" role="radiogroup" aria-label="选择成片长度">
+                  <button class="is-selected" type="button" data-duration="auto" role="radio" aria-checked="true">智能</button>
+                  <button type="button" data-duration="15" role="radio" aria-checked="false">15秒</button>
+                  <button type="button" data-duration="30" role="radio" aria-checked="false">30秒</button>
+                  <button type="button" data-duration="60" role="radio" aria-checked="false">60秒</button>
+                </div>
+              </div>
+              <div class="control-row">
+                <span class="control-label">色彩风格</span>
+                <div class="segmented wide" role="radiogroup" aria-label="选择色彩风格">
+                  <button class="is-selected" type="button" data-color="realistic" role="radio" aria-checked="true">写实电影</button>
+                  <button type="button" data-color="dark" role="radio" aria-checked="false">氛围暗调</button>
+                </div>
               </div>
             </div>
 
             <button class="primary-button" id="generateButton" type="button">
               <span class="button-ink" aria-hidden="true"></span>
-              <span id="generateLabel">入梦</span>
+              <span id="generateLabel">开始解析与分镜</span>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 12h13M13 6l6 6-6 6" />
               </svg>
@@ -169,7 +195,26 @@
             </div>
           </header>
 
+          <details class="original-dream">
+            <summary>对照原始梦境</summary>
+            <p id="resultDream"></p>
+          </details>
+
           <article class="result-paper" id="resultContent"></article>
+
+          <section class="refine-section" aria-labelledby="refineTitle">
+            <div class="refine-heading">
+              <h2 id="refineTitle">继续调整</h2>
+              <span>基于这次结果重新生成</span>
+            </div>
+            <div class="refine-chips">
+              <button type="button" data-refine="concise">简洁一点</button>
+              <button type="button" data-refine="alternative">多一种解释</button>
+              <button type="button" data-refine="dark">改为暗调</button>
+              <button type="button" data-refine="short">缩短至30秒</button>
+              <button type="button" data-refine="retry">重新生成</button>
+            </div>
+          </section>
 
           <div class="result-actions">
             <button class="secondary-button" id="copyButton" type="button">

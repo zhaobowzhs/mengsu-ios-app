@@ -239,7 +239,53 @@ test("rejects invalid modes and short dreams", async () => {
       body: JSON.stringify({ mode: "all", dream: "梦" })
     });
     assert.equal(shortDream.status, 400);
+
+    const invalidDuration = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "storyboard",
+        dream: "足够长的梦境描述",
+        duration: "99",
+        colorMode: "realistic"
+      })
+    });
+    assert.equal(invalidDuration.status, 400);
     assert.equal(mockModel.requests.length, 0);
+  } finally {
+    await close(server);
+    await close(mockModel.server);
+  }
+});
+
+test("passes storyboard timing and color controls to the model", async () => {
+  const mockModel = await createMockModel();
+  const env = {
+    MODEL_BASE_URL: mockModel.url,
+    MODEL_API_KEY: "test-key",
+    MODEL_NAME: "test-model"
+  };
+  const server = createAppServer({ env, systemPrompt: "test prompt" });
+  const base = await listen(server);
+
+  try {
+    const response = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "storyboard",
+        dream: "车辆在水面上奔跑，随后水柱化作银龙。",
+        duration: "30",
+        colorMode: "dark",
+        instruction: "改成更适合手机的简短镜头描述。"
+      })
+    });
+    assert.equal(response.status, 200);
+    const upstreamPrompt = mockModel.requests[0].body.messages[1].content;
+    assert.match(upstreamPrompt, /只输出影视分镜创作/);
+    assert.match(upstreamPrompt, /总时长：影视总时长控制在30秒/);
+    assert.match(upstreamPrompt, /氛围感暗调模式/);
+    assert.match(upstreamPrompt, /改成更适合手机的简短镜头描述/);
   } finally {
     await close(server);
     await close(mockModel.server);

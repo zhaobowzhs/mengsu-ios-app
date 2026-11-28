@@ -7,19 +7,22 @@ const MODE_META = {
     label: "解析模式",
     short: "梦境解析",
     eyebrow: "SYMBOLIC READING",
-    title: "梦的回声"
+    title: "梦的回声",
+    cta: "开始解析"
   },
   storyboard: {
     label: "影视模式",
     short: "影视分镜",
     eyebrow: "CINEMATIC STORYBOARD",
-    title: "一梦入镜"
+    title: "一梦入镜",
+    cta: "生成分镜"
   },
   all: {
     label: "全部模式",
     short: "解析与分镜",
     eyebrow: "DREAM ATLAS",
-    title: "梦里见万象"
+    title: "梦里见万象",
+    cta: "开始解析与分镜"
   }
 };
 
@@ -32,6 +35,8 @@ const loadingPhrases = [
 
 const state = {
   mode: "all",
+  duration: "auto",
+  colorMode: "realistic",
   currentRecord: null,
   requestController: null,
   configCheckController: null,
@@ -44,6 +49,10 @@ const elements = {
   resultView: document.querySelector("#resultView"),
   loadingView: document.querySelector("#loadingView"),
   modeButtons: [...document.querySelectorAll(".mode-card")],
+  promptChips: [...document.querySelectorAll(".prompt-chips button")],
+  storyboardControls: document.querySelector("#storyboardControls"),
+  durationButtons: [...document.querySelectorAll("[data-duration]")],
+  colorButtons: [...document.querySelectorAll("[data-color]")],
   dreamInput: document.querySelector("#dreamInput"),
   characterCount: document.querySelector("#characterCount"),
   generateButton: document.querySelector("#generateButton"),
@@ -68,7 +77,9 @@ const elements = {
   resultTitle: document.querySelector("#resultTitle"),
   resultMode: document.querySelector("#resultMode"),
   resultModel: document.querySelector("#resultModel"),
+  resultDream: document.querySelector("#resultDream"),
   resultContent: document.querySelector("#resultContent"),
+  refineButtons: [...document.querySelectorAll("[data-refine]")],
   copyButton: document.querySelector("#copyButton"),
   shareButton: document.querySelector("#shareButton"),
   copyJsonButton: document.querySelector("#copyJsonButton"),
@@ -171,6 +182,37 @@ function setMode(mode) {
     button.classList.toggle("is-selected", selected);
     button.setAttribute("aria-checked", String(selected));
   }
+  elements.generateLabel.textContent = MODE_META[mode].cta;
+  elements.storyboardControls.hidden = mode === "analysis";
+  updateRefineVisibility(mode);
+}
+
+function updateRefineVisibility(mode) {
+  for (const button of elements.refineButtons) {
+    if (button.dataset.refine === "dark" || button.dataset.refine === "short") {
+      button.hidden = mode === "analysis";
+    }
+  }
+}
+
+function selectSegment(buttons, dataKey, value) {
+  for (const button of buttons) {
+    const selected = button.dataset[dataKey] === value;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-checked", String(selected));
+  }
+}
+
+function setDuration(duration) {
+  if (!["auto", "15", "30", "60"].includes(duration)) return;
+  state.duration = duration;
+  selectSegment(elements.durationButtons, "duration", duration);
+}
+
+function setColorMode(colorMode) {
+  if (!["realistic", "dark"].includes(colorMode)) return;
+  state.colorMode = colorMode;
+  selectSegment(elements.colorButtons, "color", colorMode);
 }
 
 function showOnly(viewName) {
@@ -297,6 +339,25 @@ async function generateDream() {
     return;
   }
 
+  await runGeneration({
+    dream,
+    mode: state.mode,
+    duration: state.duration,
+    colorMode: state.colorMode,
+    instruction: "",
+    failureView: "compose"
+  });
+}
+
+async function runGeneration({
+  dream,
+  mode,
+  duration = "auto",
+  colorMode = "realistic",
+  instruction = "",
+  failureView = "compose"
+}) {
+  const settings = loadSettings();
   showOnly("loading");
   startLoadingPhrases();
   state.requestController = new AbortController();
@@ -305,7 +366,13 @@ async function generateDream() {
     const response = await fetch(`${settings.apiBase}/api/generate`, {
       method: "POST",
       headers: authHeaders(settings),
-      body: JSON.stringify({ mode: state.mode, dream }),
+      body: JSON.stringify({
+        mode,
+        dream,
+        duration,
+        colorMode,
+        instruction
+      }),
       signal: state.requestController.signal
     });
 
@@ -319,10 +386,12 @@ async function generateDream() {
 
     const record = {
       id: typeof data.id === "string" && data.id ? data.id : createId(),
-      mode: state.mode,
+      mode,
       dream,
       content: data.content,
       model: typeof data.model === "string" ? data.model : "",
+      duration,
+      colorMode,
       createdAt: new Date().toISOString()
     };
 
@@ -332,12 +401,40 @@ async function generateDream() {
     renderRecord(record);
     showOnly("result");
   } catch (error) {
-    showOnly("compose");
+    if (failureView === "result" && state.currentRecord) {
+      renderRecord(state.currentRecord);
+      showOnly("result");
+    } else {
+      showOnly("compose");
+    }
     showToast(getPublicErrorMessage(error));
   } finally {
     stopLoadingPhrases();
     state.requestController = null;
   }
+}
+
+async function refineCurrentRecord(action) {
+  const record = state.currentRecord;
+  if (!record) return;
+
+  const instructions = {
+    concise: "在不省略关键梦境依据的前提下，把内容写得更简洁；合并重复表达，保留核心象征与结论。",
+    alternative: "保留原有分析框架，但围绕最突出的意象补充至少一种有区分度的不同解释，不要重复已有段落。",
+    dark: "将影视部分的色彩改成氛围感暗调模式：冷灰幽暗、薄雾、柔焦、低照度；梦境事件仍严格忠于原文。",
+    short: "将影视方案控制在30秒内，重新分配分段和镜头时长，不删除原文中的关键事件。",
+    retry: "保持相同模式与梦境原文，重新生成一版更完整、清楚的结果。"
+  };
+  if (!hasOwn(instructions, action)) return;
+
+  await runGeneration({
+    dream: record.dream,
+    mode: record.mode,
+    duration: action === "short" ? "30" : record.duration || state.duration,
+    colorMode: action === "dark" ? "dark" : record.colorMode || state.colorMode,
+    instruction: instructions[action],
+    failureView: "result"
+  });
 }
 
 function startLoadingPhrases() {
@@ -409,6 +506,8 @@ function renderRecord(record) {
   elements.resultMode.textContent = mode.label;
   elements.resultModel.textContent = record.model || "梦溯模型代理";
   elements.resultDate.textContent = formatRecordDate(record.createdAt, true);
+  elements.resultDream.textContent = record.dream;
+  updateRefineVisibility(record.mode);
   renderMarkdown(record.content, elements.resultContent);
 
   const shotJson = extractJsonBlock(record.content);
@@ -491,7 +590,14 @@ function renderMarkdown(markdown, target) {
         codeLines = [];
       } else {
         const languageClass = codeLanguage ? ` class="language-${escapeHtml(codeLanguage)}"` : "";
-        html.push(`<pre><code${languageClass}>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+        const encodedCode = escapeHtml(codeLines.join("\n"));
+        if (codeLanguage.toLowerCase() === "json") {
+          html.push(
+            `<details class="technical-result"><summary>shot_custom.json · 已生成，点击查看技术结果</summary><pre><code${languageClass}>${encodedCode}</code></pre></details>`
+          );
+        } else {
+          html.push(`<pre><code${languageClass}>${encodedCode}</code></pre>`);
+        }
         inCode = false;
         codeLanguage = "";
       }
@@ -524,6 +630,28 @@ function renderMarkdown(markdown, target) {
         index += 1;
       }
       index -= 1;
+      const shotIndex = headers.findIndex((cell) => /镜号|镜头/.test(cell));
+      const durationIndex = headers.findIndex((cell) => /时长/.test(cell));
+      const hasPicture = headers.some((cell) => /画面/.test(cell));
+      if (shotIndex >= 0 && hasPicture) {
+        const cards = rows
+          .map((row) => {
+            const shotId = row[shotIndex] || "镜头";
+            const duration = durationIndex >= 0 ? row[durationIndex] || "" : "";
+            const fields = headers
+              .map((header, cellIndex) => ({ header, value: row[cellIndex] || "" }))
+              .filter(({ header }) => header !== headers[shotIndex] && header !== headers[durationIndex])
+              .map(
+                ({ header, value }) =>
+                  `<div class="shot-field"><dt>${formatInline(header)}</dt><dd>${formatInline(value)}</dd></div>`
+              )
+              .join("");
+            return `<article class="shot-card"><header class="shot-card-header"><strong>${formatInline(shotId)}</strong>${duration ? `<span class="shot-duration">${formatInline(duration)}</span>` : ""}</header><dl class="shot-card-body">${fields}</dl></article>`;
+          })
+          .join("");
+        html.push(`<div class="shot-list">${cards}</div>`);
+        continue;
+      }
       const head = headers.map((cell) => `<th>${formatInline(cell)}</th>`).join("");
       const body = rows
         .map(
@@ -657,6 +785,28 @@ function bindEvents() {
   for (const button of elements.modeButtons) {
     button.addEventListener("click", () => setMode(button.dataset.mode));
   }
+  for (const button of elements.durationButtons) {
+    button.addEventListener("click", () => setDuration(button.dataset.duration));
+  }
+  for (const button of elements.colorButtons) {
+    button.addEventListener("click", () => setColorMode(button.dataset.color));
+  }
+  for (const button of elements.promptChips) {
+    button.addEventListener("click", () => {
+      const current = elements.dreamInput.value.trimEnd();
+      const insertion = button.dataset.insert || "";
+      elements.dreamInput.value = `${current}${current ? "\n" : ""}${insertion}`;
+      elements.dreamInput.dispatchEvent(new Event("input", { bubbles: true }));
+      elements.dreamInput.focus();
+      elements.dreamInput.setSelectionRange(
+        elements.dreamInput.value.length,
+        elements.dreamInput.value.length
+      );
+    });
+  }
+  for (const button of elements.refineButtons) {
+    button.addEventListener("click", () => refineCurrentRecord(button.dataset.refine));
+  }
 
   elements.dreamInput.addEventListener("input", () => {
     elements.characterCount.textContent = `${elements.dreamInput.value.length} / 8000`;
@@ -693,6 +843,7 @@ function bindEvents() {
     copyText(elements.copyJsonButton.dataset.json || "", "shot_custom.json 已复制");
   });
   elements.clearHistoryButton.addEventListener("click", () => {
+    if (!window.confirm("确定清空当前设备上的全部梦境记录吗？此操作无法撤销。")) return;
     localStorage.removeItem(HISTORY_KEY);
     renderHistory([]);
     showToast("梦迹已清空");

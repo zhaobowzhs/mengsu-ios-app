@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 
 const port = process.env.EDGE_DEBUG_PORT || "9335";
 const targetUrl = process.env.MENGSU_PREVIEW_URL || "http://127.0.0.1:8787/";
@@ -16,6 +17,18 @@ const uiTestContent = [
   '[{"shot_id":"S01","duration":3,"camera_move":"固定","scene_desc":"倒流的河","light":"冷灰","audio_suggest":"水声","positive_prompt":"16:9倒流的河","negative_prompt":"文字"}]',
   "```"
 ].join("\n");
+
+function readLocalAccessToken() {
+  if (process.env.MENGSU_TEST_ACCESS_TOKEN) {
+    return process.env.MENGSU_TEST_ACCESS_TOKEN.trim();
+  }
+  try {
+    const content = readFileSync(".env", "utf8");
+    return (content.match(/^APP_ACCESS_TOKEN=(.*)$/m)?.[1] || "").trim();
+  } catch {
+    return "";
+  }
+}
 
 async function waitForDevtools() {
   for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -92,6 +105,20 @@ await client.ready();
 await client.send("Runtime.enable");
 await client.send("Page.enable");
 await client.send("Log.enable");
+const accessToken = readLocalAccessToken();
+if (accessToken) {
+  await client.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      try {
+        const saved = JSON.parse(localStorage.getItem("mengsu.settings.v1") || "{}");
+        localStorage.setItem("mengsu.settings.v1", JSON.stringify({
+          apiBase: location.origin,
+          accessToken: ${JSON.stringify(accessToken)}
+        }));
+      } catch {}
+    `
+  });
+}
 await client.send("Emulation.setDeviceMetricsOverride", {
   width: 390,
   height: 844,
@@ -149,6 +176,11 @@ const interaction = await evaluate(
   `(async () => {
     document.querySelector('[data-mode="storyboard"]').click();
     const selected = document.querySelector(".mode-card.is-selected")?.dataset.mode;
+    document.querySelector('[data-duration="30"]').click();
+    document.querySelector('[data-color="dark"]').click();
+    const controlsVisible = !document.querySelector("#storyboardControls").hidden;
+    const selectedDuration = document.querySelector("[data-duration].is-selected")?.dataset.duration;
+    const selectedColor = document.querySelector("[data-color].is-selected")?.dataset.color;
     document.querySelector("#generateButton").click();
     await new Promise((resolve) => setTimeout(resolve, 100));
     const emptyFormToast = document.querySelector("#toast").textContent;
@@ -156,6 +188,9 @@ const interaction = await evaluate(
     document.querySelector("#dreamInput").dispatchEvent(new Event("input", { bubbles: true }));
     return {
       selected,
+      controlsVisible,
+      selectedDuration,
+      selectedColor,
       emptyFormToast,
       characterCount: document.querySelector("#characterCount").textContent,
       composeVisible: !document.querySelector("#composeView").hidden,
@@ -167,13 +202,20 @@ const interaction = await evaluate(
 if (interaction.selected !== "storyboard") {
   throw new Error("Mode selection did not update");
 }
+if (
+  !interaction.controlsVisible ||
+  interaction.selectedDuration !== "30" ||
+  interaction.selectedColor !== "dark"
+) {
+  throw new Error("Storyboard controls did not update");
+}
 if (!interaction.characterCount.startsWith("15 /")) {
   throw new Error(`Unexpected character count: ${interaction.characterCount}`);
 }
 if (!interaction.emptyFormToast) {
   throw new Error("Empty generation did not surface a validation message");
 }
-if (interaction.generateLabel !== "入梦") {
+if (interaction.generateLabel !== "生成分镜") {
   throw new Error("Generate button label changed unexpectedly");
 }
 
@@ -181,8 +223,10 @@ const generationInteraction = await evaluate(
   client,
   `(async () => {
     const nativeFetch = window.fetch;
+    window.__mengsuRequests = [];
     window.fetch = async (url, options) => {
       if (String(url).endsWith("/api/generate")) {
+        window.__mengsuRequests.push(JSON.parse(options.body));
         await new Promise((resolve) => setTimeout(resolve, 220));
         return new Response(JSON.stringify({
           id: "browser-generation-check",
@@ -198,12 +242,19 @@ const generationInteraction = await evaluate(
     document.querySelector("#generateButton").click();
     const loadingShown = !document.querySelector("#loadingView").hidden;
     await new Promise((resolve) => setTimeout(resolve, 750));
+    const firstRequest = window.__mengsuRequests[0] || {};
+    document.querySelector('[data-refine="concise"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 750));
     return {
       loadingShown,
       resultVisible: !document.querySelector("#resultView").hidden,
-      hasTable: Boolean(document.querySelector("#resultContent table")),
+      hasShotCards: document.querySelectorAll("#resultContent .shot-card").length > 0,
       hasJsonAction: !document.querySelector("#copyJsonButton").hidden,
+      hasOriginalDream: Boolean(document.querySelector("#resultDream").textContent),
       model: document.querySelector("#resultModel").textContent,
+      firstRequest,
+      requestCount: window.__mengsuRequests.length,
+      lastInstruction: window.__mengsuRequests.at(-1)?.instruction || "",
       scrollWidth: document.documentElement.scrollWidth,
       viewport: window.innerWidth
     };
@@ -213,13 +264,26 @@ const generationInteraction = await evaluate(
 if (
   !generationInteraction.loadingShown ||
   !generationInteraction.resultVisible ||
-  !generationInteraction.hasTable ||
+  !generationInteraction.hasShotCards ||
+  !generationInteraction.hasOriginalDream ||
   !generationInteraction.hasJsonAction
 ) {
   throw new Error("Successful browser generation did not render the complete result");
 }
 if (generationInteraction.model !== "浏览器测试模型") {
   throw new Error("Model name was not rendered from the proxy response");
+}
+if (
+  generationInteraction.firstRequest.duration !== "30" ||
+  generationInteraction.firstRequest.colorMode !== "dark"
+) {
+  throw new Error("Storyboard parameters were not sent to the API");
+}
+if (
+  generationInteraction.requestCount !== 2 ||
+  !generationInteraction.lastInstruction.includes("更简洁")
+) {
+  throw new Error("Quick refinement did not trigger a revised generation");
 }
 if (generationInteraction.scrollWidth > generationInteraction.viewport + 1) {
   throw new Error("Generated result introduced horizontal page overflow");
@@ -267,15 +331,19 @@ if (screenshotPath) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       return {
         resultVisible: !document.querySelector("#resultView").hidden,
-        hasTable: Boolean(document.querySelector("#resultContent table")),
+        hasShotCards: document.querySelectorAll("#resultContent .shot-card").length > 0,
         hasJsonAction: !document.querySelector("#copyJsonButton").hidden,
         scrollWidth: document.documentElement.scrollWidth,
         viewport: window.innerWidth
       };
     })()`
   );
-  if (!resultInteraction.resultVisible || !resultInteraction.hasTable || !resultInteraction.hasJsonAction) {
-    throw new Error("Result view did not render the table and JSON action");
+  if (
+    !resultInteraction.resultVisible ||
+    !resultInteraction.hasShotCards ||
+    !resultInteraction.hasJsonAction
+  ) {
+    throw new Error("Result view did not render mobile shot cards and the JSON action");
   }
   if (resultInteraction.scrollWidth > resultInteraction.viewport + 1) {
     throw new Error("Result view introduced horizontal page overflow");
