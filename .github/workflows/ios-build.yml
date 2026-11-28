@@ -26,11 +26,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test
-
       - name: Synchronize iOS web assets
         run: npx cap sync ios
+
+      - name: Run tests
+        run: npm test
 
       - name: Build unsigned simulator app
         run: |
