@@ -12,5 +12,6 @@ Thumbs.db
 iphone-*-test-qr.png
 iphone-private-connect-qr.png
 iphone-private-lan-qr.png
+hosts.codex-backup
 data/usage.json
 data/usage.json.tmp
