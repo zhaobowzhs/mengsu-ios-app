@@ -11,5 +11,6 @@ ios/App/DerivedData/
 Thumbs.db
 iphone-*-test-qr.png
 iphone-private-connect-qr.png
+iphone-private-lan-qr.png
 data/usage.json
 data/usage.json.tmp
