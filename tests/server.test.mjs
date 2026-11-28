@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer as createHttpServer } from "node:http";
+import { once } from "node:events";
+import { createAppServer } from "../server/server.mjs";
+
+async function listen(server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function close(server) {
+  server.close();
+  await once(server, "close");
+}
+
+async function createMockModel({ expectedAuthorization = "Bearer test-key" } = {}) {
+  const requests = [];
+  const server = createHttpServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    requests.push({
+      authorization: request.headers.authorization,
+      body
+    });
+
+    if (request.headers.authorization !== expectedAuthorization) {
+      response.writeHead(401, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ error: { message: "invalid key" } }));
+      return;
+    }
+
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(
+      JSON.stringify({
+        model: body.model,
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: "## 梦境象征解析\n\n这是一段测试返回内容。"
+            }
+          }
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 }
+      })
+    );
+  });
+  const url = await listen(server);
+  return { server, url, requests };
+}
+
+test("serves the mobile app shell", async () => {
+  const server = createAppServer({
+    env: {},
+    systemPrompt: "test prompt"
+  });
+  const base = await listen(server);
+  try {
+    const response = await fetch(`${base}/`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/html/);
+    const html = await response.text();
+    assert.match(html, /梦溯/);
+    assert.match(html, /generateButton/);
+  } finally {
+    await close(server);
+  }
+});
+
+test("reports an unconfigured model without exposing secrets", async () => {
+  const server = createAppServer({
+    env: { MODEL_API_KEY: "must-not-leak" }
+  });
+  const base = await listen(server);
+  try {
+    const response = await fetch(`${base}/api/health`);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.ready, false);
+    assert.equal(data.promptLoaded, true);
+    assert.equal(JSON.stringify(data).includes("must-not-leak"), false);
+  } finally {
+    await close(server);
+  }
+});
+
+test("enforces the optional app access token", async () => {
+  const server = createAppServer({
+    env: { APP_ACCESS_TOKEN: "app-secret" },
+    systemPrompt: "test prompt"
+  });
+  const base = await listen(server);
+  try {
+    const unauthorized = await fetch(`${base}/api/health`);
+    assert.equal(unauthorized.status, 401);
+
+    const authorized = await fetch(`${base}/api/health`, {
+      headers: { Authorization: "Bearer app-secret" }
+    });
+    assert.equal(authorized.status, 200);
+  } finally {
+    await close(server);
+  }
+});
+
+test("proxies a valid dream to an OpenAI-compatible model", async () => {
+  const mockModel = await createMockModel();
+  const env = {
+    MODEL_BASE_URL: mockModel.url,
+    MODEL_API_KEY: "test-key",
+    MODEL_NAME: "test-model",
+    APP_ACCESS_TOKEN: "app-secret",
+    REQUESTS_PER_10_MINUTES: "50"
+  };
+  const server = createAppServer({ env, systemPrompt: "COMPLETE AGENT RULES" });
+  const base = await listen(server);
+
+  try {
+    const response = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer app-secret",
+        Origin: "capacitor://localhost"
+      },
+      body: JSON.stringify({
+        mode: "analysis",
+        dream: "我走进一座没有门的院子。"
+      })
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), "capacitor://localhost");
+    const data = await response.json();
+    assert.match(data.content, /测试返回内容/);
+    assert.equal(data.model, "test-model");
+    assert.match(data.id, /^[0-9a-f-]{36}$/);
+
+    assert.equal(mockModel.requests.length, 1);
+    const upstream = mockModel.requests[0];
+    assert.equal(upstream.authorization, "Bearer test-key");
+    assert.equal(upstream.body.model, "test-model");
+    assert.equal(upstream.body.messages[0].content, "COMPLETE AGENT RULES");
+    assert.match(upstream.body.messages[1].content, /仅启用「解析模式」/);
+    assert.match(upstream.body.messages[1].content, /没有门的院子/);
+  } finally {
+    await close(server);
+    await close(mockModel.server);
+  }
+});
+
+test("rejects invalid modes and short dreams", async () => {
+  const mockModel = await createMockModel();
+  const env = {
+    MODEL_BASE_URL: mockModel.url,
+    MODEL_API_KEY: "test-key",
+    MODEL_NAME: "test-model"
+  };
+  const server = createAppServer({ env, systemPrompt: "test prompt" });
+  const base = await listen(server);
+
+  try {
+    const invalidMode = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "unknown", dream: "足够长的梦境描述" })
+    });
+    assert.equal(invalidMode.status, 400);
+
+    const shortDream = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "all", dream: "梦" })
+    });
+    assert.equal(shortDream.status, 400);
+    assert.equal(mockModel.requests.length, 0);
+  } finally {
+    await close(server);
+    await close(mockModel.server);
+  }
+});

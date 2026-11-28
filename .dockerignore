@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.npm-cache
+node_modules
+ios
+resources
+store
+tests
+*.png
+*.zip
+*.log

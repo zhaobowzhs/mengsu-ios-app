@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="梦溯">
+  <rect width="512" height="512" fill="#eee6d7"/>
+  <circle cx="256" cy="246" r="170" fill="#d8cbb7"/>
+  <circle cx="300" cy="204" r="118" fill="#ad8757" opacity=".18"/>
+  <path d="M302 112c-63 8-112 60-112 124 0 69 56 125 125 125 38 0 72-17 96-45-16 8-33 13-51 13-62 0-112-50-112-112 0-44 25-82 60-101l-6-4Z" fill="#263b37"/>
+  <path d="M152 366c43-17 86-17 129 0s87 17 130 0" fill="none" stroke="#8b6a44" stroke-width="13" stroke-linecap="round"/>
+  <path d="M173 396c37-12 74-12 111 0s75 12 112 0" fill="none" stroke="#8b6a44" stroke-width="7" stroke-linecap="round" opacity=".45"/>
+</svg>

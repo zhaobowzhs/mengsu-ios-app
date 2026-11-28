@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2ede3" />
+    <meta name="color-scheme" content="light" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="梦溯" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta
+      name="description"
+      content="梦溯：梦境象征解析与影视分镜创作，支持解析、影视、全部三种模式。"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./assets/app-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>梦溯</title>
+  </head>
+  <body>
+    <div class="paper-texture" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="brand" id="brandButton" type="button" aria-label="返回首页">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span>
+          </span>
+          <span class="brand-copy">
+            <strong>梦溯</strong>
+            <small>一梦流光 · 溯观万象</small>
+          </span>
+        </button>
+        <button class="icon-button" id="settingsButton" type="button" aria-label="接口设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" />
+            <path
+              d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1.03 1.56V21h-4v-.04A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.04A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06L7.06 4.2l.06.06A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10.03 3H10V3h4v.04A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 9c.4.63.98.99 1.66 1H21v4h-.04c-.64.02-1.19.36-1.56 1Z"
+            />
+          </svg>
+        </button>
+      </header>
+
+      <main>
+        <section class="view compose-view" id="composeView">
+          <section class="hero-card" aria-labelledby="heroTitle">
+            <div class="orb" aria-hidden="true">
+              <span class="orb-moon"></span>
+              <span class="orb-ring orb-ring-one"></span>
+              <span class="orb-ring orb-ring-two"></span>
+            </div>
+            <p class="eyebrow">DREAM ATLAS</p>
+            <h1 id="heroTitle">借一帧微光<br />看见梦的回声</h1>
+            <p class="hero-copy">
+              将梦境文字交予梦溯，或在象征与影像之间，选择你此刻想抵达的岸。
+            </p>
+          </section>
+
+          <button class="config-notice" id="configNotice" type="button" hidden>
+            <span>
+              <strong>尚未连接模型</strong>
+              <small>先设置接口地址，再开始生成</small>
+            </span>
+            <span aria-hidden="true">设置</span>
+          </button>
+
+          <section class="mode-section" aria-labelledby="modeTitle">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">CHOOSE A PATH</p>
+                <h2 id="modeTitle">择一径入梦</h2>
+              </div>
+              <span class="section-index">01</span>
+            </div>
+
+            <div class="mode-grid" role="radiogroup" aria-label="选择处理模式">
+              <button class="mode-card" type="button" data-mode="analysis" role="radio" aria-checked="false">
+                <span class="mode-glyph" aria-hidden="true">观</span>
+                <span class="mode-name">解析</span>
+                <span class="mode-desc">象征与内心回声</span>
+                <span class="mode-check" aria-hidden="true"></span>
+              </button>
+              <button class="mode-card" type="button" data-mode="storyboard" role="radio" aria-checked="false">
+                <span class="mode-glyph" aria-hidden="true">影</span>
+                <span class="mode-name">影视</span>
+                <span class="mode-desc">16:9 分镜与 JSON</span>
+                <span class="mode-check" aria-hidden="true"></span>
+              </button>
+              <button class="mode-card is-selected" type="button" data-mode="all" role="radio" aria-checked="true">
+                <span class="mode-glyph" aria-hidden="true">合</span>
+                <span class="mode-name">全部</span>
+                <span class="mode-desc">解析之后，再看影像</span>
+                <span class="mode-check" aria-hidden="true"></span>
+              </button>
+            </div>
+          </section>
+
+          <section class="dream-section" aria-labelledby="dreamTitle">
+            <div class="section-heading compact">
+              <div>
+                <p class="eyebrow">YOUR DREAM</p>
+                <h2 id="dreamTitle">写下梦境</h2>
+              </div>
+              <span class="section-index">02</span>
+            </div>
+
+            <div class="writing-card">
+              <label class="sr-only" for="dreamInput">梦境描述</label>
+              <textarea
+                id="dreamInput"
+                maxlength="8000"
+                rows="7"
+                placeholder="从你记得最深的一幕开始。人物、光线、声音、突如其来的转变，都可以如实写下。"
+                autocomplete="off"
+                autocapitalize="sentences"
+                spellcheck="false"
+              ></textarea>
+              <div class="writing-meta">
+                <span>原文会被完整保留</span>
+                <span id="characterCount">0 / 8000</span>
+              </div>
+            </div>
+
+            <button class="primary-button" id="generateButton" type="button">
+              <span class="button-ink" aria-hidden="true"></span>
+              <span id="generateLabel">入梦</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h13M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          </section>
+
+          <section class="history-section" id="historySection" aria-labelledby="historyTitle" hidden>
+            <div class="section-heading compact">
+              <div>
+                <p class="eyebrow">DREAM NOTES</p>
+                <h2 id="historyTitle">近日梦迹</h2>
+              </div>
+              <button class="text-button" id="clearHistoryButton" type="button">清空</button>
+            </div>
+            <div class="history-list" id="historyList"></div>
+          </section>
+
+          <footer class="home-footer">
+            <span class="footer-rule" aria-hidden="true"></span>
+            <p>梦境象征仅供心理探索与文化意象参考，不构成预言、诊断或命运判断。</p>
+          </footer>
+        </section>
+
+        <section class="view result-view" id="resultView" hidden aria-labelledby="resultTitle">
+          <div class="result-topline">
+            <button class="back-button" id="backButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 12H6M11 7l-5 5 5 5" />
+              </svg>
+              返回
+            </button>
+            <span class="result-date" id="resultDate"></span>
+          </div>
+
+          <header class="result-header">
+            <p class="eyebrow" id="resultEyebrow">DREAM READING</p>
+            <h1 id="resultTitle">梦的回声</h1>
+            <div class="result-pills">
+              <span id="resultMode"></span>
+              <span id="resultModel"></span>
+            </div>
+          </header>
+
+          <article class="result-paper" id="resultContent"></article>
+
+          <div class="result-actions">
+            <button class="secondary-button" id="copyButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="8" y="8" width="11" height="11" rx="2" />
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+              </svg>
+              复制全文
+            </button>
+            <button class="secondary-button" id="shareButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+              </svg>
+              分享
+            </button>
+            <button class="secondary-button full-width" id="copyJsonButton" type="button" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M10 14l10-10M14 4h6v6" />
+              </svg>
+              复制 shot_custom.json
+            </button>
+          </div>
+
+          <button class="new-dream-button" id="newDreamButton" type="button">再做一梦</button>
+        </section>
+
+        <section class="view loading-view" id="loadingView" hidden aria-live="polite">
+          <div class="loading-orbit" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+          <p class="eyebrow">TRACING THE DREAM</p>
+          <h1 id="loadingTitle">正在追溯梦的纹理</h1>
+          <p id="loadingCopy">让零散的片段，在光影中慢慢显形。</p>
+          <button class="text-button cancel-button" id="cancelButton" type="button">停止</button>
+        </section>
+      </main>
+    </div>
+
+    <div class="sheet-backdrop" id="settingsBackdrop" hidden>
+      <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div>
+            <p class="eyebrow">CONNECTION</p>
+            <h2 id="settingsTitle">连接设置</h2>
+          </div>
+          <button class="icon-button close-sheet" id="closeSettingsButton" type="button" aria-label="关闭设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+
+        <form id="settingsForm">
+          <label class="field-label" for="apiBaseInput">模型代理地址</label>
+          <div class="field-wrap">
+            <input
+              id="apiBaseInput"
+              type="url"
+              inputmode="url"
+              placeholder="https://your-domain.example"
+              autocomplete="url"
+              spellcheck="false"
+            />
+          </div>
+          <p class="field-help">填写部署后的梦溯代理地址，不要在这里填写模型厂商 API Key。</p>
+
+          <label class="field-label" for="accessTokenInput">应用访问口令 <span>选填</span></label>
+          <div class="field-wrap">
+            <input
+              id="accessTokenInput"
+              type="password"
+              placeholder="服务端设置的 APP_ACCESS_TOKEN"
+              autocomplete="off"
+            />
+          </div>
+          <p class="field-help">用于保护公开代理服务，只保存在当前设备。</p>
+
+          <div class="connection-row">
+            <span class="status-dot" id="connectionDot"></span>
+            <span id="connectionStatus">尚未检测</span>
+            <button class="text-button" id="testConnectionButton" type="button">测试连接</button>
+          </div>
+
+          <div class="settings-note">
+            <strong>隐私说明</strong>
+            <p>梦境记录保存在当前设备。生成时，梦境原文会发送到你配置的模型代理。</p>
+          </div>
+
+          <button class="primary-button small" type="submit">保存设置</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>

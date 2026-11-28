@@ -1,0 +1,27 @@
+{
+  "name": "mengsu-ios-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "梦溯双模式梦境智能体的 iOS/Capacitor 客户端与模型代理",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/server.mjs",
+    "dev": "node --env-file-if-exists=.env server/server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "assets:ios": "npx @capacitor/assets generate --ios",
+    "ios:add": "npx cap add ios",
+    "ios:sync": "npx cap sync ios",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

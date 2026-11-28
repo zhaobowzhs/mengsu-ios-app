@@ -1,0 +1,11 @@
+node_modules/
+.npm-cache/
+.env
+ios/App/Pods/
+ios/App/App/public/
+ios/App/DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "appId": "com.zhaobowzhs.mengsu",
+  "appName": "梦溯",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#f2ede3"
+  }
+}
