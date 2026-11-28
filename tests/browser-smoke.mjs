@@ -127,6 +127,36 @@ await client.send("Emulation.setDeviceMetricsOverride", {
   screenWidth: 390,
   screenHeight: 844
 });
+if (accessToken) {
+  const connectPayload = Buffer.from(
+    JSON.stringify({
+      apiBase: new URL(targetUrl).origin,
+      accessToken
+    })
+  ).toString("base64url");
+  await client.send("Page.navigate", {
+    url: `${targetUrl}#connect=${connectPayload}`
+  });
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  const connectionLink = await evaluate(
+    client,
+    `(() => {
+      const saved = JSON.parse(localStorage.getItem("mengsu.settings.v1") || "{}");
+      return {
+        hashCleared: location.hash === "",
+        settingsSaved: Boolean(saved.accessToken),
+        apiBase: saved.apiBase
+      };
+    })()`
+  );
+  if (
+    !connectionLink.hashCleared ||
+    !connectionLink.settingsSaved ||
+    connectionLink.apiBase !== new URL(targetUrl).origin
+  ) {
+    throw new Error("Private connection link was not applied and cleared correctly");
+  }
+}
 await client.send("Page.navigate", { url: targetUrl });
 await new Promise((resolve) => setTimeout(resolve, 1800));
 

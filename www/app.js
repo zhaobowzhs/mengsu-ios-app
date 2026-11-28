@@ -123,6 +123,25 @@ function saveSettings(settings) {
   );
 }
 
+function applyConnectionLink() {
+  const match = location.hash.match(/^#connect=([A-Za-z0-9_-]+)$/);
+  if (!match) return false;
+  try {
+    const base64 = match[1].replaceAll("-", "+").replaceAll("_", "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded));
+    const apiBase = normalizeBase(payload.apiBase);
+    const accessToken = String(payload.accessToken || "").trim();
+    const parsed = new URL(apiBase);
+    if (!["http:", "https:"].includes(parsed.protocol) || !accessToken) return false;
+    saveSettings({ apiBase, accessToken });
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function loadHistory() {
   try {
     const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
@@ -891,6 +910,7 @@ function exposeLayoutMetrics() {
 }
 
 function initialize() {
+  applyConnectionLink();
   bindEvents();
   setMode("all");
   renderHistory();
