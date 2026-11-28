@@ -17,7 +17,7 @@ http://192.168.1.9:8787/
 临时手机 HTTPS：
 
 ```text
-https://leonard-vocal-phrases-consistent.trycloudflare.com/
+https://chelsea-pharmaceuticals-leadership-papua.trycloudflare.com/
 ```
 
 临时隧道只在电脑、Node 服务与 cloudflared 均运行时有效。如果域名变化，需要重新生成本页入口和二维码。
